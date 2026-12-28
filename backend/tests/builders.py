@@ -2,7 +2,18 @@
 
 from typing import Any
 
-from quotecheck.domain.models import QuoteForm
+from quotecheck.domain.models import (
+    FORM_FIELDS,
+    CheckedFinding,
+    EvidenceRef,
+    Finding,
+    FindingOrigin,
+    MergedQuote,
+    QuoteForm,
+    Severity,
+    Verdict,
+    VerdictValue,
+)
 
 CLEAN_FORM: dict[str, Any] = {
     "applicant_ref": "A-1",
@@ -20,3 +31,22 @@ CLEAN_FORM: dict[str, Any] = {
 def clean_form(**overrides: Any) -> QuoteForm:
     """A complete low-risk form, with any field replaced."""
     return QuoteForm(**{**CLEAN_FORM, **overrides})
+
+
+def merged(**overrides: Any) -> MergedQuote:
+    """A clean quote after merging, with any form field replaced."""
+    form = clean_form(**overrides)
+    missing = [field for field in FORM_FIELDS if getattr(form, field) is None]
+    return MergedQuote(form=form, missing=missing)
+
+
+def checked(
+    severity: Severity = "material",
+    verdict: VerdictValue = "supported",
+    origin: FindingOrigin = "investigator",
+) -> CheckedFinding:
+    """A finding with the critic's verdict."""
+    evidence = [EvidenceRef(source="note", ref="note", quote="drives for a delivery app")]
+    finding = Finding(id="F-1", claim="Delivery driving", severity=severity, evidence=evidence)
+    opinion = Verdict(finding_id="F-1", verdict=verdict, reason="The note says so")
+    return CheckedFinding(finding=finding, verdict=opinion, origin=origin)
