@@ -52,7 +52,8 @@ def _field_lines(form: QuoteForm) -> list[str]:
 
 def _is_supported(reference: EvidenceRef, sources: Sources) -> bool:
     quote = normalise(reference.quote)
-    if not quote:
+    # Blank or punctuation alone would match almost anything.
+    if not re.search(r"\w", quote):
         return False
 
     match reference.source:

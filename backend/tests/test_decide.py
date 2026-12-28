@@ -116,3 +116,12 @@ def test_a_reason_to_refer_wins_over_a_missing_field():
 
     assert decision.outcome == "REFER"
     assert "INF-1" not in rule_ids(decision)
+
+
+def test_a_blank_field_is_never_approved_even_if_not_listed_as_missing():
+    quote = merged(annual_miles=None)
+    quote.missing = []
+
+    decision = decide(quote, [])
+
+    assert (decision.outcome, rule_ids(decision)) == ("REQUEST_INFO", ["INF-1"])

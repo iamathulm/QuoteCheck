@@ -4,6 +4,7 @@ The numbers are made up for this project and are not real underwriting guidance.
 """
 
 from quotecheck.domain.models import (
+    FORM_FIELDS,
     CheckedFinding,
     Decision,
     MergedQuote,
@@ -162,9 +163,11 @@ def decide(
     hits = _referrals(quote, risk, findings, note_has_instructions, failure)
 
     if not hits and quote is not None:
-        if quote.missing:
+        # Read from the form itself, so a blank can never slip through as approved.
+        missing = [field for field in FORM_FIELDS if getattr(quote.form, field) is None]
+        if missing:
             outcome = "REQUEST_INFO"
-            explanation = f"Missing: {', '.join(quote.missing)}"
+            explanation = f"Missing: {', '.join(missing)}"
             hits = [RuleHit(rule_id="INF-1", points=0, explanation=explanation)]
         else:
             outcome = "AUTO_APPROVE"

@@ -91,3 +91,8 @@ def test_only_the_invalid_references_are_returned():
     bad = ref("note", "note", "no crashes")
 
     assert find_invalid([good, bad], sources(note="had two crashes")) == [bad]
+
+
+@pytest.mark.parametrize("quote", [".", ",", "-", '"', "..."])
+def test_punctuation_alone_is_not_evidence(quote: str):
+    assert not is_valid(ref("note", "note", quote), note='Fine driver, - no "issues"... at all.')
