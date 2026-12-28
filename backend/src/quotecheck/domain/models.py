@@ -1,7 +1,7 @@
 """Data types shared across the application."""
 
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -15,6 +15,7 @@ FormField = Literal[
     "vehicle_value",
     "coverage",
 ]
+FORM_FIELDS: tuple[FormField, ...] = get_args(FormField)
 VehicleUse = Literal["personal", "commute", "business"]
 Coverage = Literal["basic", "balanced", "enhanced"]
 Severity = Literal["material", "minor"]

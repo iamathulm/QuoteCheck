@@ -3,9 +3,8 @@
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import get_args
 
-from quotecheck.domain.models import EvidenceRef, FormField, PriorQuote, QuoteForm
+from quotecheck.domain.models import FORM_FIELDS, EvidenceRef, PriorQuote, QuoteForm
 
 _PUNCTUATION = str.maketrans(
     {
@@ -48,9 +47,7 @@ def _contains(text: str, quote: str) -> bool:
 
 def _field_lines(form: QuoteForm) -> list[str]:
     values = form.model_dump()
-    return [
-        f"{field}: {values[field]}" for field in get_args(FormField) if values[field] is not None
-    ]
+    return [f"{field}: {values[field]}" for field in FORM_FIELDS if values[field] is not None]
 
 
 def _is_supported(reference: EvidenceRef, sources: Sources) -> bool:
@@ -67,7 +64,7 @@ def _is_supported(reference: EvidenceRef, sources: Sources) -> bool:
         case "form":
             # The whole value, so that "12" cannot pass for 12000.
             value = sources.form.model_dump().get(reference.ref)
-            if reference.ref not in get_args(FormField) or value is None:
+            if reference.ref not in FORM_FIELDS or value is None:
                 return False
             return quote in (normalise(str(value)), normalise(f"{reference.ref}: {value}"))
         case "prior_quote":
