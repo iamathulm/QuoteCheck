@@ -67,6 +67,11 @@ class CaseState(BaseModel):
     model: str
     prompt_version: str
 
+    @property
+    def reopened(self) -> bool:
+        """Whether an underwriter has sent it back to the broker."""
+        return any(review.action == "request_info" for review in self.reviews)
+
     @classmethod
     def new(cls, submission: Submission, created_by: str, model: str) -> "CaseState":
         now = datetime.now(UTC)

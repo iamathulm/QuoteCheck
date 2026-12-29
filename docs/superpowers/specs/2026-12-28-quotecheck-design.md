@@ -126,6 +126,7 @@ Routing:
 | REF-6 | a material finding is supported, or the critic found a missed one |
 | REF-7 | a stage failed or timed out |
 | REF-8 | the note contains instructions aimed at the system |
+| REF-9 | an underwriter has asked for information, so the answer goes back to a person |
 
 - INF-1: a required field is missing. Applies only when no REF rule fires.
 - APP-1: no REF or INF rule fires. The quote is auto-approved.

@@ -134,7 +134,7 @@ async def run_case(state: CaseState, deps: PipelineDeps) -> CaseState:
             state = await save(merged=quote)
 
         # Without findings, the only way to ask the broker is that nothing else is wrong.
-        early = decide(quote, [], note_has_instructions=flagged)
+        early = decide(quote, [], note_has_instructions=flagged, reopened=state.reopened)
         if early.outcome == "REQUEST_INFO":
             return await _finish(state, early, deps)
 
@@ -160,7 +160,7 @@ async def run_case(state: CaseState, deps: PipelineDeps) -> CaseState:
             checked = combine(investigation, review)
             state = await save(checked=checked, usage=state.usage + usage)
 
-        decision = decide(quote, checked, note_has_instructions=flagged)
+        decision = decide(quote, checked, note_has_instructions=flagged, reopened=state.reopened)
         return await _finish(state, decision, deps)
     except StageFailed as failed:
         flagged = state.extraction is not None and state.extraction.contains_instructions
@@ -169,5 +169,6 @@ async def run_case(state: CaseState, deps: PipelineDeps) -> CaseState:
             state.checked or [],
             note_has_instructions=flagged,
             failure=str(failed),
+            reopened=state.reopened,
         )
         return await _finish(await save(failure=str(failed)), decision, deps)

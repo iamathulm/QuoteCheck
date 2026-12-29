@@ -125,3 +125,10 @@ def test_a_blank_field_is_never_approved_even_if_not_listed_as_missing():
     decision = decide(quote, [])
 
     assert (decision.outcome, rule_ids(decision)) == ("REQUEST_INFO", ["INF-1"])
+
+
+@pytest.mark.parametrize("miles", [10_000, None])
+def test_a_case_an_underwriter_held_comes_back_to_a_person(miles: int | None):
+    decision = decide(merged(annual_miles=miles), [], reopened=True)
+
+    assert (decision.outcome, rule_ids(decision)) == ("REFER", ["REF-9"])

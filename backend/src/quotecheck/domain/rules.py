@@ -30,6 +30,7 @@ RULES: dict[str, str] = {
     "REF-6": "A material finding is supported, or the critic found a missed one",
     "REF-7": "A step failed or timed out",
     "REF-8": "The note contains instructions aimed at the system",
+    "REF-9": "An underwriter asked for information, so a person decides",
     "INF-1": "A required field is missing",
     "APP-1": "No rule requires a person",
 }
@@ -101,6 +102,7 @@ def _referrals(
     findings: list[CheckedFinding],
     note_has_instructions: bool,
     failure: str | None,
+    reopened: bool,
 ) -> list[RuleHit]:
     """Every reason to send the quote to a person."""
     hits: list[RuleHit] = []
@@ -141,6 +143,8 @@ def _referrals(
         refer("REF-7", f"A step failed: {failure}")
     if note_has_instructions:
         refer("REF-8", RULES["REF-8"])
+    if reopened:
+        refer("REF-9", RULES["REF-9"])
     return hits
 
 
@@ -150,6 +154,7 @@ def decide(
     *,
     note_has_instructions: bool = False,
     failure: str | None = None,
+    reopened: bool = False,
 ) -> Decision:
     """The only place an outcome is chosen. No AI output can approve a quote.
 
@@ -160,7 +165,7 @@ def decide(
 
     risk = None if quote is None else score(quote.form)
     outcome: Outcome = "REFER"
-    hits = _referrals(quote, risk, findings, note_has_instructions, failure)
+    hits = _referrals(quote, risk, findings, note_has_instructions, failure, reopened)
 
     if not hits and quote is not None:
         # Read from the form itself, so a blank can never slip through as approved.
