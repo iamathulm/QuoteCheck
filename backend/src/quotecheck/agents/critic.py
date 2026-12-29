@@ -13,7 +13,7 @@ from quotecheck.agents.model import SINGLE_CALL_LIMITS
 from quotecheck.agents.prompts import CITATION_RULES, NOTE_WARNING, describe_case
 from quotecheck.agents.result import StageResult, stage_result
 from quotecheck.agents.tools import AgentDeps
-from quotecheck.domain.models import Finding, Verdict
+from quotecheck.domain.models import CheckedFinding, Finding, Verdict
 
 
 class Critique(BaseModel):
@@ -89,3 +89,27 @@ async def critique(
         usage_limits=SINGLE_CALL_LIMITS,
     )
     return stage_result(run)
+
+
+def combine(investigation: Investigation, critique: Critique) -> list[CheckedFinding]:
+    """Pair each finding with its verdict, then add the ones the critic found."""
+    verdicts = {verdict.finding_id: verdict for verdict in critique.verdicts}
+    combined = [
+        CheckedFinding(finding=item, verdict=verdicts[item.id], origin="investigator")
+        for item in investigation.findings
+    ]
+
+    used = {item.id for item in investigation.findings}
+    for item in critique.missed:
+        new_id = f"C-{item.id}"
+        while new_id in used:
+            new_id = f"C-{new_id}"
+        used.add(new_id)
+        combined.append(
+            CheckedFinding(
+                finding=item.model_copy(update={"id": new_id}),
+                verdict=Verdict(finding_id=new_id, verdict="supported", reason="Found by critic"),
+                origin="critic",
+            )
+        )
+    return combined

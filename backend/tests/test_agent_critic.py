@@ -1,9 +1,10 @@
 import pytest
 
-from quotecheck.agents.critic import Critique, critique
+from quotecheck.agents.critic import Critique, combine, critique
 from quotecheck.agents.investigator import Investigation
 from quotecheck.agents.tools import AgentDeps
 from quotecheck.domain.models import EvidenceRef, Submission, Verdict, VerdictValue
+from quotecheck.domain.rules import decide
 from quotecheck.guidelines.index import GuidelineIndex
 from tests.builders import clean_form, finding, merged
 from tests.scripted import Script
@@ -77,3 +78,37 @@ async def test_the_critic_sees_the_findings_and_the_cited_guideline():
     assert "Made up for this project" in script.prompt()
     assert "Licence was suspended" in script.prompt()
     assert script.tool_names == []
+
+
+def test_combining_keeps_the_order_and_marks_the_origin():
+    missed = finding("M-1", quote="suspended")
+    combined = combine(
+        INVESTIGATION,
+        Critique(verdicts=[opinion("F-2", "unsure"), opinion("F-1")], missed=[missed]),
+    )
+
+    assert [(c.finding.id, c.origin, c.verdict.verdict) for c in combined] == [
+        ("F-1", "investigator", "supported"),
+        ("F-2", "investigator", "unsure"),
+        ("C-M-1", "critic", "supported"),
+    ]
+    assert combined[-1].verdict.finding_id == "C-M-1"
+
+
+def test_a_missed_finding_never_shares_an_id():
+    investigation = Investigation(findings=[finding("C-F-1"), finding("F-1")], summary="")
+    reply = answer("C-F-1", "F-1", missed=[finding("F-1"), finding("F-1")])
+
+    ids = [c.finding.id for c in combine(investigation, reply)]
+
+    assert len(ids) == len(set(ids)) == 4
+
+
+def test_a_missed_finding_sends_the_quote_to_a_person():
+    investigation = Investigation(findings=[], summary="")
+    reply = Critique(verdicts=[], missed=[finding("M-1")])
+
+    decision = decide(merged(), combine(investigation, reply))
+
+    assert decision.outcome == "REFER"
+    assert [hit.rule_id for hit in decision.hits] == ["REF-6"]
