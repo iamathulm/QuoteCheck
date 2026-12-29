@@ -129,3 +129,13 @@ async def test_the_instructions_leave_scored_values_to_the_rules(phrase: str):
     await investigate(case(), script.model)
 
     assert phrase in script.instructions
+
+
+async def test_a_guideline_alone_is_not_evidence_about_this_case():
+    ref = EvidenceRef(source="guideline", ref="GL-08", quote="Uber or Lyft")
+    script = Script(answer(finding(evidence=[ref])), answer(finding()))
+
+    result = await investigate(case(), script.model)
+
+    assert result.requests == 2
+    assert "only a guideline" in str(script.requests[1][-1].parts)

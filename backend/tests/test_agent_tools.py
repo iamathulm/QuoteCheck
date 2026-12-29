@@ -36,8 +36,12 @@ def test_search_returns_matching_guidelines(deps: AgentDeps):
     assert search_guidelines(context(deps), "uber driver")[0].id == "GL-08"
 
 
-def test_prior_quotes_are_returned(deps: AgentDeps):
-    assert get_prior_quotes(context(deps)) == [PRIOR]
+def test_prior_quotes_are_returned_without_the_applicant_reference(deps: AgentDeps):
+    (prior,) = get_prior_quotes(context(deps))
+
+    assert (prior.submitted_on, prior.form.accidents_3y) == (PRIOR.submitted_on, 1)
+    assert prior.form.applicant_ref == "hidden"
+    assert PRIOR.form.applicant_ref == "A-1"
 
 
 def test_what_if_scores_a_changed_form(deps: AgentDeps):

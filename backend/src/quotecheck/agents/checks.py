@@ -9,10 +9,18 @@ from quotecheck.domain.models import Finding
 
 
 def check_findings(findings: list[Finding], sources: Sources) -> None:
-    """Every finding needs its own ID and quotes that really are in their sources."""
+    """Every finding needs its own ID, real quotes, and something about this case."""
     repeated = [key for key, count in Counter(f.id for f in findings).items() if count > 1]
     if repeated:
         raise ModelRetry(f"Each finding needs its own id. Repeated: {', '.join(repeated)}")
+
+    # A guideline says what matters in general, not what is true of this applicant.
+    unfounded = [f.id for f in findings if all(r.source == "guideline" for r in f.evidence)]
+    if unfounded:
+        raise ModelRetry(
+            f"These findings cite only a guideline: {', '.join(unfounded)}. "
+            "Also quote the note, form or an earlier quote, or drop the finding."
+        )
 
     invalid = find_invalid([ref for f in findings for ref in f.evidence], sources)
     if invalid:

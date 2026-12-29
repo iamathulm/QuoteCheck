@@ -13,7 +13,10 @@ INVESTIGATION = Investigation(
     findings=[
         finding(
             "F-1",
-            evidence=[EvidenceRef(source="guideline", ref="GL-08", quote="Uber or Lyft")],
+            evidence=[
+                EvidenceRef(source="note", ref="note", quote="Delivers food"),
+                EvidenceRef(source="guideline", ref="GL-08", quote="Uber or Lyft"),
+            ],
         ),
         finding("F-2"),
     ],

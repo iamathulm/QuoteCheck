@@ -25,7 +25,8 @@ such as "annual_miles: 10000".
 - source "guideline", ref a guideline id such as "GL-08": words from that guideline.
 - source "prior_quote", ref "prior:0" for the first earlier quote: one value, such as \
 "accidents_3y: 1" or "submitted_on: 2026-03-01".
-Do not join two passages into one quote or change the words."""
+Do not join two passages into one quote or change the words.
+A guideline alone is never enough: also quote the note, the form or an earlier quote."""
 
 
 def describe_case(deps: AgentDeps) -> str:

@@ -52,7 +52,11 @@ def get_prior_quotes(ctx: RunContext[AgentDeps]) -> list[PriorQuote]:
     To cite one, use source "prior_quote" and ref "prior:N", where N is its position
     in this list starting at 0, and quote one value such as "accidents_3y: 1".
     """
-    return ctx.deps.prior_quotes
+    # The applicant reference is free text that no agent needs.
+    return [
+        prior.model_copy(update={"form": prior.form.model_copy(update={"applicant_ref": "hidden"})})
+        for prior in ctx.deps.prior_quotes
+    ]
 
 
 def score_what_if(ctx: RunContext[AgentDeps], changes: dict[FormField, int | str]) -> Risk:
