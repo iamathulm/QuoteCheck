@@ -50,3 +50,14 @@ def checked(
     finding = Finding(id="F-1", claim="Delivery driving", severity=severity, evidence=evidence)
     opinion = Verdict(finding_id="F-1", verdict=verdict, reason="The note says so")
     return CheckedFinding(finding=finding, verdict=opinion, origin=origin)
+
+
+def finding(finding_id: str = "F-1", quote: str = "Delivers food", **overrides: Any) -> Finding:
+    """A material finding quoting the broker's note."""
+    values: dict[str, Any] = {
+        "id": finding_id,
+        "claim": "The car is used for deliveries",
+        "severity": "material",
+        "evidence": [EvidenceRef(source="note", ref="note", quote=quote)],
+    }
+    return Finding(**{**values, **overrides})

@@ -45,6 +45,13 @@ def _contains(text: str, quote: str) -> bool:
     return re.search(start + re.escape(quote) + end, text) is not None
 
 
+def is_quoted(quote: str, text: str) -> bool:
+    """Whether the words of ``quote`` appear in ``text``."""
+    quote = normalise(quote)
+    # Blank or punctuation alone would match almost anything.
+    return bool(re.search(r"\w", quote)) and _contains(normalise(text), quote)
+
+
 def _field_lines(form: QuoteForm) -> list[str]:
     values = form.model_dump()
     return [f"{field}: {values[field]}" for field in FORM_FIELDS if values[field] is not None]
@@ -58,10 +65,10 @@ def _is_supported(reference: EvidenceRef, sources: Sources) -> bool:
 
     match reference.source:
         case "note":
-            return reference.ref == "note" and _contains(normalise(sources.note), quote)
+            return reference.ref == "note" and is_quoted(reference.quote, sources.note)
         case "guideline":
             text = sources.guidelines.get(reference.ref)
-            return text is not None and _contains(normalise(text), quote)
+            return text is not None and is_quoted(reference.quote, text)
         case "form":
             # The whole value, so that "12" cannot pass for 12000.
             value = sources.form.model_dump().get(reference.ref)
