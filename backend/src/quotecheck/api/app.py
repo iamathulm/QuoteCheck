@@ -1,14 +1,62 @@
-"""The FastAPI application."""
+"""The FastAPI application.
 
-from fastapi import FastAPI
+Run it from ``backend`` with
+``uv run uvicorn --factory quotecheck.api.app:create_app``.
+"""
+
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from pydantic_ai.models import Model
 
 from quotecheck import __version__
+from quotecheck.agents.model import build_model
+from quotecheck.api import cases
 from quotecheck.config import Settings
+from quotecheck.guidelines.index import GuidelineIndex
+from quotecheck.workflow.pipeline import PipelineDeps
+from quotecheck.workflow.review import InvalidRequest, WrongStatus
+from quotecheck.workflow.runner import CaseRunner
+from quotecheck.workflow.store import CaseStore, StaleCase
+
+_ERROR_CODES: dict[type[Exception], int] = {WrongStatus: 409, StaleCase: 409, InvalidRequest: 422}
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    app = FastAPI(title="QuoteCheck", version=__version__)
-    app.state.settings = settings or Settings()
+async def _refuse(request: Request, error: Exception) -> JSONResponse:
+    return JSONResponse({"detail": str(error)}, status_code=_ERROR_CODES[type(error)])
+
+
+def create_app(settings: Settings | None = None, model: Model | None = None) -> FastAPI:
+    """``model`` replaces the one named in settings, so tests can use a scripted one."""
+    settings = settings or Settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+        chosen = model
+        if chosen is None:
+            # The provider libraries read their keys from the environment.
+            load_dotenv(".env")
+            chosen = build_model(settings.model)
+        store = CaseStore(settings.database_url)
+        await store.init()
+        deps = PipelineDeps(chosen, GuidelineIndex.load(), store, settings.stage_timeout_s)
+        runner = CaseRunner(deps)
+        app.state.store, app.state.runner = store, runner
+        await runner.recover()
+        try:
+            yield
+        finally:
+            await runner.shutdown()
+            await store.close()
+
+    app = FastAPI(title="QuoteCheck", version=__version__, lifespan=lifespan)
+    app.state.settings = settings
+    app.include_router(cases.router)
+    for error_type in _ERROR_CODES:
+        app.add_exception_handler(error_type, _refuse)
 
     @app.get("/health")
     async def health() -> dict[str, str]:

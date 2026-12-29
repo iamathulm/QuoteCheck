@@ -1,5 +1,6 @@
 """Cases in a SQLite database, one row each."""
 
+import builtins
 from datetime import UTC, datetime
 
 from sqlalchemy import Column, Integer, MetaData, String, Table, Text, insert, select, update
@@ -97,8 +98,9 @@ class CaseStore:
             for state in states
         ]
 
-    # Last, because a method called "list" hides the built-in for those after it.
-    async def list(self, status: CaseStatus | None = None, limit: int | None = 50):
+    async def list(
+        self, status: CaseStatus | None = None, limit: int | None = 50
+    ) -> builtins.list[CaseState]:
         """Cases, newest first. A limit of ``None`` returns all of them."""
         query = select(_cases.c.data).order_by(_cases.c.created_at.desc()).limit(limit)
         if status is not None:
