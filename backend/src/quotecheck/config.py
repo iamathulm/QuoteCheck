@@ -27,4 +27,5 @@ class Settings(BaseSettings):
     model: str = "groq:openai/gpt-oss-120b"
     database_url: str = "sqlite+aiosqlite:///quotecheck.db"
     tokens: list[ApiToken] = []
-    stage_timeout_s: float = 60
+    # One stage can take over a minute on a free tier that limits tokens per minute.
+    stage_timeout_s: float = 180

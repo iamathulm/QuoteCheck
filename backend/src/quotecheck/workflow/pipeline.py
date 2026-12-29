@@ -4,10 +4,19 @@ The order is fixed. The case is saved after every stage, and a stage already sav
 not run again, so a paused or interrupted case carries on where it stopped.
 """
 
+import asyncio
+import logging
 import time
 from collections.abc import Awaitable
 from dataclasses import dataclass
 
+from pydantic_ai.exceptions import (
+    ModelAPIError,
+    ModelHTTPError,
+    UnexpectedModelBehavior,
+    UsageLimitExceeded,
+    UserError,
+)
 from pydantic_ai.models import Model
 
 from quotecheck.agents.critic import combine, critique
@@ -29,6 +38,13 @@ _STATUS_FOR: dict[Outcome, CaseStatus] = {
 }
 
 
+logger = logging.getLogger(__name__)
+
+
+class StageFailed(Exception):
+    """A stage could not finish. The message is safe to store and show."""
+
+
 @dataclass
 class PipelineDeps:
     model: Model
@@ -37,9 +53,38 @@ class PipelineDeps:
     stage_timeout_s: float
 
 
-async def _run_stage[T](name: str, call: Awaitable[StageResult[T]]) -> tuple[T, list[StageUsage]]:
+def _reason(error: Exception, timeout_s: float) -> str:
+    """Why a stage failed. Never the error's own message, which could hold a secret."""
+    match error:
+        case TimeoutError():
+            return f"timed out after {timeout_s:g} seconds"
+        case ModelHTTPError(status_code=429):
+            return "the model's rate limit was reached"
+        case ModelHTTPError():
+            return f"the model provider returned HTTP {error.status_code}"
+        case UsageLimitExceeded():
+            return "used up its request limit"
+        case UnexpectedModelBehavior():
+            return "the model did not give a usable answer"
+        case ModelAPIError():
+            return "could not reach the model"
+        case UserError():
+            return "the model is not set up correctly"
+        case _:
+            return f"unexpected {type(error).__name__}"
+
+
+async def _run_stage[T](
+    name: str, call: Awaitable[StageResult[T]], timeout_s: float
+) -> tuple[T, list[StageUsage]]:
     started = time.perf_counter()
-    result = await call
+    try:
+        async with asyncio.timeout(timeout_s):
+            result = await call
+    except Exception as error:
+        reason = _reason(error, timeout_s)
+        logger.warning("Stage %s failed: %s", name, reason)
+        raise StageFailed(f"{name}: {reason}") from error
     if not result.requests:
         return result.output, []
     usage = StageUsage(
@@ -74,44 +119,55 @@ async def run_case(state: CaseState, deps: PipelineDeps) -> CaseState:
     async def save(**changes: object) -> CaseState:
         return await deps.store.save(state.model_copy(update=changes))
 
-    extraction = state.extraction
-    if extraction is None:
-        note = state.submission.broker_note
-        extraction, usage = await _run_stage("intake", extract(note, deps.model))
-        state = await save(extraction=extraction, usage=state.usage + usage)
-    flagged = extraction.contains_instructions
+    timeout = deps.stage_timeout_s
+    try:
+        extraction = state.extraction
+        if extraction is None:
+            note = state.submission.broker_note
+            extraction, usage = await _run_stage("intake", extract(note, deps.model), timeout)
+            state = await save(extraction=extraction, usage=state.usage + usage)
+        flagged = extraction.contains_instructions
 
-    quote = state.merged
-    if quote is None:
-        quote = merge(state.submission.form, extraction.facts)
-        state = await save(merged=quote)
+        quote = state.merged
+        if quote is None:
+            quote = merge(state.submission.form, extraction.facts)
+            state = await save(merged=quote)
 
-    # Without findings, the only way to ask the broker is that nothing else is wrong.
-    early = decide(quote, [], note_has_instructions=flagged)
-    if early.outcome == "REQUEST_INFO":
-        return await _finish(state, early, deps)
+        # Without findings, the only way to ask the broker is that nothing else is wrong.
+        early = decide(quote, [], note_has_instructions=flagged)
+        if early.outcome == "REQUEST_INFO":
+            return await _finish(state, early, deps)
 
-    case = AgentDeps(
-        submission=state.submission,
-        quote=quote,
-        guidelines=deps.guidelines,
-        prior_quotes=await deps.store.prior_quotes(
-            state.submission.form.applicant_ref, before=state.created_at
-        ),
-    )
+        case = AgentDeps(
+            submission=state.submission,
+            quote=quote,
+            guidelines=deps.guidelines,
+            prior_quotes=await deps.store.prior_quotes(
+                state.submission.form.applicant_ref, before=state.created_at
+            ),
+        )
 
-    investigation = state.investigation
-    if investigation is None:
-        call = investigate(case, deps.model)
-        investigation, usage = await _run_stage("investigator", call)
-        state = await save(investigation=investigation, usage=state.usage + usage)
+        investigation = state.investigation
+        if investigation is None:
+            call = investigate(case, deps.model)
+            investigation, usage = await _run_stage("investigator", call, timeout)
+            state = await save(investigation=investigation, usage=state.usage + usage)
 
-    checked = state.checked
-    if checked is None:
-        call = critique(case, investigation, deps.model)
-        review, usage = await _run_stage("critic", call)
-        checked = combine(investigation, review)
-        state = await save(checked=checked, usage=state.usage + usage)
+        checked = state.checked
+        if checked is None:
+            call = critique(case, investigation, deps.model)
+            review, usage = await _run_stage("critic", call, timeout)
+            checked = combine(investigation, review)
+            state = await save(checked=checked, usage=state.usage + usage)
 
-    decision = decide(quote, checked, note_has_instructions=flagged)
-    return await _finish(state, decision, deps)
+        decision = decide(quote, checked, note_has_instructions=flagged)
+        return await _finish(state, decision, deps)
+    except StageFailed as failed:
+        flagged = state.extraction is not None and state.extraction.contains_instructions
+        decision = decide(
+            state.merged,
+            state.checked or [],
+            note_has_instructions=flagged,
+            failure=str(failed),
+        )
+        return await _finish(await save(failure=str(failed)), decision, deps)
