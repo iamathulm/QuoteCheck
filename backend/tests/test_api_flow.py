@@ -33,6 +33,8 @@ def answer_and_approve(api: TestClient, case_id: str) -> None:
     assert [(r["reviewer"], r["action"]) for r in final["reviews"]] == [("Ben", "approve")]
     assert [u["stage"] for u in final["usage"]] == ["intake", "investigator", "critic"]
     assert final["submission"]["form"]["annual_miles"] == 9000
+    (amendment,) = final["amendments"]
+    assert (amendment["before"], amendment["after"], amendment["by"]) == (None, 9000, "Asha")
     assert [c["finding"]["claim"] for c in final["checked"]] == ["The car is used for deliveries"]
 
 

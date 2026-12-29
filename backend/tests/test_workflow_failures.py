@@ -96,3 +96,15 @@ async def test_work_done_before_a_failure_is_kept(store: CaseStore, stage: str):
     assert state.extraction is not None and state.merged is not None
     assert (state.investigation is not None) == (stage == "critic")
     assert state.decision is not None and state.decision.risk is not None
+
+
+@pytest.mark.parametrize(
+    ("error", "traced"), [(KeyError("x"), True), (ModelHTTPError(500, "scripted", None), False)]
+)
+async def test_only_an_unexpected_error_is_logged_with_its_traceback(
+    store: CaseStore, caplog: pytest.LogCaptureFixture, error: Exception, traced: bool
+):
+    await run(store, raising(error))
+
+    (record,) = [r for r in caplog.records if r.name == "quotecheck.workflow.pipeline"]
+    assert bool(record.exc_info) is traced

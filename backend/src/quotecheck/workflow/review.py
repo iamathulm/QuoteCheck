@@ -6,7 +6,13 @@ from datetime import UTC, datetime
 from pydantic import ValidationError
 
 from quotecheck.domain.models import FormField, QuoteForm
-from quotecheck.workflow.state import CaseState, CaseStatus, Review, ReviewAction
+from quotecheck.workflow.state import (
+    Amendment,
+    CaseState,
+    CaseStatus,
+    Review,
+    ReviewAction,
+)
 
 _STATUS_AFTER: dict[ReviewAction, CaseStatus] = {
     "approve": "APPROVED",
@@ -28,7 +34,7 @@ def _require(state: CaseState, status: CaseStatus) -> None:
         raise WrongStatus(f"The case is {state.status}, not {status}.")
 
 
-def supply_info(state: CaseState, fields: dict[FormField, int | str]) -> CaseState:
+def supply_info(state: CaseState, fields: dict[FormField, int | str], by: str) -> CaseState:
     """Add the answers asked for and set the case running again from the merge."""
     _require(state, "AWAITING_INFO")
     if not fields:
@@ -42,11 +48,23 @@ def supply_info(state: CaseState, fields: dict[FormField, int | str]) -> CaseSta
         problems = "; ".join(f"{e['loc'][0]}: {e['msg']}" for e in error.errors())
         raise InvalidRequest(problems) from error
 
+    now = datetime.now(UTC)
+    changes = [
+        Amendment(
+            field=field,
+            before=getattr(state.submission.form, field),
+            after=getattr(form, field),
+            by=by,
+            at=now,
+        )
+        for field in fields
+    ]
     # The note has not changed, so what intake read from it still stands.
     return state.model_copy(
         update={
             "submission": state.submission.model_copy(update={"form": form}),
             "status": "RUNNING",
+            "amendments": [*state.amendments, *changes],
             "info_needed": [],
             "merged": None,
             "investigation": None,

@@ -11,6 +11,7 @@ from collections.abc import Awaitable
 from dataclasses import dataclass
 
 from pydantic_ai.exceptions import (
+    AgentRunError,
     ModelAPIError,
     ModelHTTPError,
     UnexpectedModelBehavior,
@@ -83,7 +84,9 @@ async def _run_stage[T](
             result = await call
     except Exception as error:
         reason = _reason(error, timeout_s)
-        logger.warning("Stage %s failed: %s", name, reason)
+        # A traceback only for the unexpected: a provider error can echo what was sent.
+        expected = isinstance(error, (AgentRunError, TimeoutError, UserError))
+        logger.warning("Stage %s failed: %s", name, reason, exc_info=not expected)
         raise StageFailed(f"{name}: {reason}") from error
     if not result.requests:
         return result.output, []
@@ -171,4 +174,5 @@ async def run_case(state: CaseState, deps: PipelineDeps) -> CaseState:
             failure=str(failed),
             reopened=state.reopened,
         )
-        return await _finish(await save(failure=str(failed)), decision, deps)
+        failed_state = state.model_copy(update={"failure": str(failed)})
+        return await _finish(failed_state, decision, deps)

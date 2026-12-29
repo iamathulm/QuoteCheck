@@ -97,7 +97,7 @@ async def add_info(case_id: str, body: InfoRequest, request: Request, user: AnyU
     state = await _load(request, case_id)
     # The stages still to run use today's model and prompts, so record those.
     current = {"model": request.app.state.settings.model, "prompt_version": PROMPT_VERSION}
-    resumed = supply_info(state, body.fields).model_copy(update=current)
+    resumed = supply_info(state, body.fields, user.name).model_copy(update=current)
     saved = await request.app.state.store.save(resumed)
     request.app.state.runner.start(saved.id)
     return saved

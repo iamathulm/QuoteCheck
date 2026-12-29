@@ -42,6 +42,16 @@ class Review(BaseModel):
     at: datetime
 
 
+class Amendment(BaseModel):
+    """An answer the broker gave after submitting."""
+
+    field: FormField
+    before: int | str | None
+    after: int | str
+    by: str
+    at: datetime
+
+
 class CaseState(BaseModel):
     id: str
     status: CaseStatus = "RUNNING"
@@ -61,6 +71,7 @@ class CaseState(BaseModel):
 
     usage: list[StageUsage] = []
     reviews: list[Review] = []
+    amendments: list[Amendment] = []
     # The fields the broker is being asked for.
     info_needed: list[FormField] = []
     trace_id: str | None = None
