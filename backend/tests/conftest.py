@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 import pytest
 from pydantic_ai import models
@@ -14,3 +15,13 @@ def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in list(os.environ):
         if name.startswith("QUOTECHECK_") or name in PROVIDER_KEYS:
             monkeypatch.delenv(name)
+
+
+@pytest.fixture
+async def store(tmp_path: Path):
+    from quotecheck.workflow.store import CaseStore
+
+    case_store = CaseStore(f"sqlite+aiosqlite:///{(tmp_path / 'cases.db').as_posix()}")
+    await case_store.init()
+    yield case_store
+    await case_store.close()
