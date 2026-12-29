@@ -29,8 +29,10 @@ Give exactly one verdict for every finding, using its id:
 - "supported": the evidence shows the claim is true and matters in the way it says.
 - "not_supported": the evidence does not show it, or the claim goes further than the evidence.
 - "unsure": you cannot tell.
-Then list under "missed" any material fact the investigator should have reported and did not. \\
+Then list under "missed" any material fact the investigator should have reported and did not. \
 Leave it empty if there is none. Do not repeat a finding in other words.
+The written rules already score age, years licensed, accidents, citations, yearly mileage, \
+business use and vehicle value, so one of those values alone is never a missed fact.
 {CITATION_RULES}"""
 
 

@@ -1,6 +1,8 @@
+from quotecheck.agents import critic, intake, investigator
 from quotecheck.agents.intake import NoteExtraction
 from quotecheck.agents.investigator import Investigation
-from quotecheck.agents.single import SingleOutput, run_single
+from quotecheck.agents.prompts import CITATION_RULES
+from quotecheck.agents.single import INSTRUCTIONS, SingleOutput, run_single
 from quotecheck.agents.tools import AgentDeps
 from quotecheck.domain.models import Fact, Submission
 from quotecheck.guidelines.index import GuidelineIndex
@@ -53,3 +55,9 @@ async def test_an_invented_fact_quote_is_sent_back():
     script = Script(answer(fact_quote="drives a taxi"), answer())
 
     assert (await run_single(case(), script.model)).requests == 2
+
+
+def test_no_instructions_carry_stray_line_break_marks():
+    for text in (intake.INSTRUCTIONS, investigator.INSTRUCTIONS, critic.INSTRUCTIONS, INSTRUCTIONS):
+        assert "\\" not in text
+    assert "\\" not in CITATION_RULES

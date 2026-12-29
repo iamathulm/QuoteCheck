@@ -17,14 +17,17 @@ class Investigation(BaseModel):
     summary: str
 
 
-INVESTIGATION_RULES = """Look for facts that change the risk and that the broker's form does \\
-not show: how the car is really used, licence suspensions, modifications, other drivers, \\
+INVESTIGATION_RULES = """Look for facts that change the risk and that the broker's form does \
+not show: how the car is really used, licence suspensions, modifications, other drivers, \
 answers that changed since an earlier quote, or a note that disagrees with the form.
-Use the tools. search_guidelines tells you what the written guidelines say. get_prior_quotes \\
+Use the tools. search_guidelines tells you what the written guidelines say. get_prior_quotes \
 shows earlier answers, so check it. score_what_if shows whether a different value would matter.
-A finding is "material" if an underwriter should look at it before the quote is approved, and \\
-"minor" if it is only worth noting. Do not report a clean record or repeat the form. If there \\
+A finding is "material" if an underwriter should look at it before the quote is approved, and \
+"minor" if it is only worth noting. Do not report a clean record or repeat the form. If there \
 is nothing to report, return no findings.
+The written rules already score age, years licensed, accidents, citations, yearly mileage, \
+business use and vehicle value, from the form and from values filled in from the note. Such a \
+value is not a finding on its own. Report it only if it disagrees with something else.
 Give each finding its own short id, such as F-1, and finish with a two-sentence summary."""
 
 INSTRUCTIONS = f"""You investigate a car insurance quote for an underwriter.

@@ -112,3 +112,11 @@ def test_a_missed_finding_sends_the_quote_to_a_person():
 
     assert decision.outcome == "REFER"
     assert [hit.rule_id for hit in decision.hits] == ["REF-6"]
+
+
+async def test_the_critic_is_told_scored_values_are_not_missed_facts():
+    script = Script(GOOD)
+
+    await critique(case(), INVESTIGATION, script.model)
+
+    assert "already score" in script.instructions
