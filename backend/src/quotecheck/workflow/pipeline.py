@@ -35,7 +35,7 @@ from quotecheck.guidelines.index import GuidelineIndex
 from quotecheck.workflow.state import CaseState, CaseStatus, StageUsage
 from quotecheck.workflow.store import CaseStore
 
-_STATUS_FOR: dict[Outcome, CaseStatus] = {
+STATUS_FOR: dict[Outcome, CaseStatus] = {
     "AUTO_APPROVE": "APPROVED",
     "REQUEST_INFO": "AWAITING_INFO",
     "REFER": "AWAITING_REVIEW",
@@ -81,7 +81,7 @@ def _reason(error: Exception, timeout_s: float) -> str:
             return f"unexpected {type(error).__name__}"
 
 
-async def _run_stage[T](
+async def run_stage[T](
     name: str, call: Awaitable[StageResult[T]], timeout_s: float
 ) -> tuple[T, list[StageUsage]]:
     started = time.perf_counter()
@@ -130,7 +130,7 @@ async def _finish(state: CaseState, decision: Decision, deps: PipelineDeps) -> C
         state.model_copy(
             update={
                 "decision": decision,
-                "status": _STATUS_FOR[decision.outcome],
+                "status": STATUS_FOR[decision.outcome],
                 "info_needed": state.merged.missing if asking else [],
             }
         )
@@ -178,7 +178,7 @@ async def _advance(state: CaseState, deps: PipelineDeps) -> CaseState:
             note = state.submission.broker_note
             call = extract(note, deps.model)
             if note.strip():
-                extraction, usage = await _run_stage("intake", call, timeout)
+                extraction, usage = await run_stage("intake", call, timeout)
             else:
                 # Nothing to read, so no model call and no span.
                 extraction, usage = (await call).output, []
@@ -207,13 +207,13 @@ async def _advance(state: CaseState, deps: PipelineDeps) -> CaseState:
         investigation = state.investigation
         if investigation is None:
             call = investigate(case, deps.model)
-            investigation, usage = await _run_stage("investigator", call, timeout)
+            investigation, usage = await run_stage("investigator", call, timeout)
             state = await save(investigation=investigation, usage=state.usage + usage)
 
         checked = state.checked
         if checked is None:
             call = critique(case, investigation, deps.model)
-            review, usage = await _run_stage("critic", call, timeout)
+            review, usage = await run_stage("critic", call, timeout)
             checked = combine(investigation, review)
             state = await save(checked=checked, usage=state.usage + usage)
 
