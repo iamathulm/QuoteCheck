@@ -49,3 +49,33 @@ def test_the_model_named_in_settings_is_built_with_the_recovery(monkeypatch: pyt
 
     assert isinstance(model, RecoveringModel)
     assert model.model_name == "openai/gpt-oss-120b"
+
+
+def rate_limited(times: int, retry_after: float, requests: list[int]) -> RecoveringModel:
+    """Answers 429 the given number of times, then succeeds."""
+
+    def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        requests.append(1)
+        if len(requests) <= times:
+            raise ModelHTTPError(429, "scripted", None, retry_after=retry_after)
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {"value": 1})])
+
+    return RecoveringModel(FunctionModel(respond))
+
+
+async def test_a_short_rate_limit_is_waited_out():
+    requests: list[int] = []
+
+    run = await Agent(output_type=Answer).run("hi", model=rate_limited(2, 0.01, requests))
+
+    assert (run.output.value, len(requests), run.usage.requests) == (1, 3, 1)
+
+
+@pytest.mark.parametrize(("retry_after", "attempts"), [(0.01, 3), (3600, 1)])
+async def test_a_rate_limit_is_not_waited_out_forever(retry_after: float, attempts: int):
+    requests: list[int] = []
+
+    with pytest.raises(ModelHTTPError):
+        await Agent(output_type=Answer).run("hi", model=rate_limited(9, retry_after, requests))
+
+    assert len(requests) == attempts

@@ -18,7 +18,7 @@ def test_defaults_load_with_an_empty_environment():
     assert settings.model == "groq:openai/gpt-oss-120b"
     assert settings.database_url == "sqlite+aiosqlite:///quotecheck.db"
     assert settings.tokens == []
-    assert settings.stage_timeout_s == 60
+    assert settings.stage_timeout_s == 180
 
 
 def test_tokens_load_from_the_environment(monkeypatch: pytest.MonkeyPatch):

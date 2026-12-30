@@ -4,6 +4,7 @@ Agents are built without a model. It is passed in at run time, so tests can use 
 scripted one and the real one comes from settings.
 """
 
+import asyncio
 from typing import Any
 
 from pydantic_ai import UsageLimits
@@ -18,6 +19,10 @@ INVESTIGATOR_LIMITS = UsageLimits(request_limit=8)
 # One answer and at most two corrections.
 SINGLE_CALL_LIMITS = UsageLimits(request_limit=3)
 
+# A rate limit is waited out only if the provider asks for a short wait.
+MAX_RATE_LIMIT_RETRIES = 2
+MAX_RATE_LIMIT_WAIT_S = 30
+
 # Change this whenever an agent's instructions change, so results can be compared.
 PROMPT_VERSION = "1"
 
@@ -31,11 +36,11 @@ def _unparsed_reply(body: Any) -> str | None:
 
 
 class RecoveringModel(WrapperModel):
-    """Keeps a stage going when the provider cannot parse the model's reply.
+    """Keeps a stage going through two failures that are worth another try.
 
-    Groq sometimes refuses a reply from gpt-oss in which it thought out loud instead of
-    answering. Handing the text back as a plain reply makes the agent ask again, and
-    the request still counts towards its limit.
+    A short rate limit is waited out. And Groq sometimes refuses a reply from gpt-oss in
+    which it thought out loud instead of answering: handing the text back as a plain reply
+    makes the agent ask again, and that request still counts towards its limit.
     """
 
     async def request(
@@ -44,17 +49,29 @@ class RecoveringModel(WrapperModel):
         model_settings: ModelSettings | None,
         model_request_parameters: ModelRequestParameters,
     ) -> ModelResponse:
-        try:
-            return await super().request(messages, model_settings, model_request_parameters)
-        except ModelHTTPError as error:
-            text = _unparsed_reply(error.body)
-            if text is None:
-                raise
-            return ModelResponse(
-                parts=[TextPart(text)] if text else [],
-                model_name=error.model_name,
-                finish_reason="error",
-            )
+        retries = 0
+        while True:
+            try:
+                return await super().request(messages, model_settings, model_request_parameters)
+            except ModelHTTPError as error:
+                wait = error.retry_after
+                if (
+                    error.status_code == 429
+                    and retries < MAX_RATE_LIMIT_RETRIES
+                    and wait is not None
+                    and wait <= MAX_RATE_LIMIT_WAIT_S
+                ):
+                    retries += 1
+                    await asyncio.sleep(wait)
+                    continue
+                text = _unparsed_reply(error.body)
+                if text is None:
+                    raise
+                return ModelResponse(
+                    parts=[TextPart(text)] if text else [],
+                    model_name=error.model_name,
+                    finish_reason="error",
+                )
 
 
 def build_model(name: str) -> Model:
