@@ -78,3 +78,15 @@ def test_the_note_is_traced_when_asked_for(tmp_path: Path, exporter: TestExporte
     text = full_run(tmp_path, exporter, helpers.scripted_agents(), trace_content=True)
 
     assert NOTE in text
+
+
+def test_a_provider_error_that_repeats_the_note_does_not_put_it_in_a_trace(
+    tmp_path: Path, exporter: TestExporter
+):
+    def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        raise ModelHTTPError(400, "scripted", {"error": {"failed_generation": NOTE}})
+
+    text = full_run(tmp_path, exporter, FunctionModel(respond))
+
+    assert "stage.intake" in text
+    assert NOTE not in text
