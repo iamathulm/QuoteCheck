@@ -1,5 +1,6 @@
 """Settings read from the environment, prefixed ``QUOTECHECK_``."""
 
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field, SecretStr
@@ -27,6 +28,8 @@ class Settings(BaseSettings):
     model: str = "groq:openai/gpt-oss-120b"
     # Whether prompts, notes and replies are written into traces.
     trace_content: bool = False
+    # Where the committed eval reports are.
+    evals_results_dir: Path = Path(__file__).parents[3] / "evals" / "results"
     database_url: str = "sqlite+aiosqlite:///quotecheck.db"
     tokens: list[ApiToken] = []
     # One stage can take over a minute on a free tier that limits tokens per minute.

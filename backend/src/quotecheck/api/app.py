@@ -15,7 +15,7 @@ from pydantic_ai.models import Model
 
 from quotecheck import __version__
 from quotecheck.agents.model import build_model
-from quotecheck.api import cases
+from quotecheck.api import cases, evals
 from quotecheck.config import Settings
 from quotecheck.guidelines.index import GuidelineIndex
 from quotecheck.telemetry import setup_telemetry
@@ -61,6 +61,7 @@ def create_app(
     app.state.settings = settings
     setup_telemetry(app, settings, span_processors)
     app.include_router(cases.router)
+    app.include_router(evals.router)
     for error_type in _ERROR_CODES:
         app.add_exception_handler(error_type, _refuse)
 

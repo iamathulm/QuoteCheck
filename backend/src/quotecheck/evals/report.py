@@ -28,6 +28,8 @@ LIMITATIONS = [
     "not measured.",
     "Time is time spent in model requests. Waiting for rate limits is left out.",
     "The single agent has no critic, so all its findings count.",
+    "A run that fails refers the case, which can count as a correct decision. Read the "
+    "decisions together with the failures and the rules.",
 ]
 
 
