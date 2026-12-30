@@ -40,6 +40,10 @@ class RunResult(BaseModel):
     ran_at: datetime
     # Time spent in model requests that succeeded, so waiting for a limit is left out.
     seconds: float
+    # Counted at the model, so requests in a stage that later failed are included.
+    requests: int
+    input_tokens: int
+    output_tokens: int
     state: CaseState
 
 
@@ -56,6 +60,9 @@ class Meter(WrapperModel):
     def __init__(self, wrapped: Model) -> None:
         super().__init__(wrapped)
         self.seconds = 0.0
+        self.requests = 0
+        self.input_tokens = 0
+        self.output_tokens = 0
         self.outage: str | None = None
 
     async def request(
@@ -78,6 +85,9 @@ class Meter(WrapperModel):
             raise
         self.outage = None
         self.seconds += time.perf_counter() - started
+        self.requests += 1
+        self.input_tokens += response.usage.input_tokens
+        self.output_tokens += response.usage.output_tokens
         return response
 
 
@@ -141,6 +151,9 @@ async def run_evals(
             prompt_version=prompt_version,
             ran_at=datetime.now(UTC),
             seconds=round(meter.seconds, 3),
+            requests=meter.requests,
+            input_tokens=meter.input_tokens,
+            output_tokens=meter.output_tokens,
             state=output.state,
         )
         _save(path, result)

@@ -19,6 +19,7 @@ from pydantic_ai.models import Model
 from quotecheck.config import Settings
 from quotecheck.evals.arms import ARMS
 from quotecheck.evals.cases import Split, load_cases
+from quotecheck.evals.report import build_report, write_report
 from quotecheck.evals.runner import provider_model, run_evals
 
 EVALS = Path(__file__).parents[4] / "evals"
@@ -57,6 +58,11 @@ def main(argv: Sequence[str] | None = None, model: Model | None = None) -> int:
 
     run = run_evals(cases, arms, model, name, args.cache, repeat=args.repeat, say=say)
     done = asyncio.run(run)
+
+    # A run of chosen cases would replace the split's report with a partial one.
+    if not args.case:
+        report = build_report(done, cases, arms, split=args.split, model=name, repeat=args.repeat)
+        write_report(report, args.out)
 
     if done.stopped:
         planned = len(done.results) + done.remaining
