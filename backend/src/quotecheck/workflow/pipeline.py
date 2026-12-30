@@ -10,6 +10,8 @@ import time
 from collections.abc import Awaitable
 from dataclasses import dataclass
 
+from opentelemetry import trace
+from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from pydantic_ai.exceptions import (
     AgentRunError,
     ModelAPIError,
@@ -40,6 +42,9 @@ _STATUS_FOR: dict[Outcome, CaseStatus] = {
 
 
 logger = logging.getLogger(__name__)
+# Does nothing until telemetry is set up.
+_tracer = trace.get_tracer("quotecheck")
+_propagator = TraceContextTextMapPropagator()
 
 
 class StageFailed(Exception):
@@ -79,17 +84,27 @@ async def _run_stage[T](
     name: str, call: Awaitable[StageResult[T]], timeout_s: float
 ) -> tuple[T, list[StageUsage]]:
     started = time.perf_counter()
-    try:
-        async with asyncio.timeout(timeout_s):
-            result = await call
-    except Exception as error:
-        reason = _reason(error, timeout_s)
-        # A traceback only for the unexpected: a provider error can echo what was sent.
-        expected = isinstance(error, (AgentRunError, TimeoutError, UserError))
-        logger.warning("Stage %s failed: %s", name, reason, exc_info=not expected)
-        raise StageFailed(f"{name}: {reason}") from error
-    if not result.requests:
-        return result.output, []
+    # The span never records the error itself, whose message is the provider's own.
+    with _tracer.start_as_current_span(
+        f"stage.{name}", record_exception=False, set_status_on_exception=False
+    ) as span:
+        try:
+            async with asyncio.timeout(timeout_s):
+                result = await call
+        except Exception as error:
+            reason = _reason(error, timeout_s)
+            # A traceback only for the unexpected: a provider error can echo what was sent.
+            expected = isinstance(error, (AgentRunError, TimeoutError, UserError))
+            logger.warning("Stage %s failed: %s", name, reason, exc_info=not expected)
+            raise StageFailed(f"{name}: {reason}") from error
+        span.set_attributes(
+            {
+                "stage.requests": result.requests,
+                "stage.input_tokens": result.input_tokens,
+                "stage.output_tokens": result.output_tokens,
+                "stage.tool_calls": result.tool_calls,
+            }
+        )
     usage = StageUsage(
         stage=name,
         input_tokens=result.input_tokens,
@@ -103,6 +118,12 @@ async def _run_stage[T](
 
 async def _finish(state: CaseState, decision: Decision, deps: PipelineDeps) -> CaseState:
     asking = decision.outcome == "REQUEST_INFO" and state.merged is not None
+    trace.get_current_span().set_attributes(
+        {
+            "case.outcome": decision.outcome,
+            "case.rules": [hit.rule_id for hit in decision.hits],
+        }
+    )
     return await deps.store.save(
         state.model_copy(
             update={
@@ -115,9 +136,35 @@ async def _finish(state: CaseState, decision: Decision, deps: PipelineDeps) -> C
 
 
 async def run_case(state: CaseState, deps: PipelineDeps) -> CaseState:
-    """Carry a running case as far as it can go."""
+    """Carry a running case as far as it can go, inside one span."""
     if state.status != "RUNNING":
         return state
+
+    earlier = state.trace_parent
+    context = _propagator.extract({"traceparent": earlier}) if earlier else None
+    attributes = {
+        "case.id": state.id,
+        "case.model": state.model,
+        "case.prompt_version": state.prompt_version,
+    }
+    with _tracer.start_as_current_span(
+        "case",
+        context=context,
+        attributes=attributes,
+        record_exception=False,
+        set_status_on_exception=False,
+    ) as span:
+        ids = span.get_span_context()
+        if state.trace_id is None and ids.is_valid:
+            carrier: dict[str, str] = {}
+            _propagator.inject(carrier)
+            traced = {"trace_id": format(ids.trace_id, "032x"), **carrier}
+            traced["trace_parent"] = traced.pop("traceparent")
+            state = state.model_copy(update=traced)
+        return await _advance(state, deps)
+
+
+async def _advance(state: CaseState, deps: PipelineDeps) -> CaseState:
 
     async def save(**changes: object) -> CaseState:
         return await deps.store.save(state.model_copy(update=changes))
@@ -127,7 +174,12 @@ async def run_case(state: CaseState, deps: PipelineDeps) -> CaseState:
         extraction = state.extraction
         if extraction is None:
             note = state.submission.broker_note
-            extraction, usage = await _run_stage("intake", extract(note, deps.model), timeout)
+            call = extract(note, deps.model)
+            if note.strip():
+                extraction, usage = await _run_stage("intake", call, timeout)
+            else:
+                # Nothing to read, so no model call and no span.
+                extraction, usage = (await call).output, []
             state = await save(extraction=extraction, usage=state.usage + usage)
         flagged = extraction.contains_instructions
 
