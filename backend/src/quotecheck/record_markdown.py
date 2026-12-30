@@ -26,10 +26,9 @@ def _finding(item: CheckedFinding) -> list[str]:
         f"- **{_text(finding.claim)}** ({finding.severity}, raised by the {item.origin})",
         f"  - Critic: {_text(verdict.verdict)}. {_text(verdict.reason)}",
     ]
-    lines += [
-        f'  - {_text(ref.source)} {_text(ref.ref)}: "{_text(ref.quote)}"'
-        for ref in finding.evidence
-    ]
+    for ref in finding.evidence:
+        where = ref.source if ref.ref == ref.source else f"{ref.source} {ref.ref}"
+        lines.append(f'  - {_text(where)}: "{_text(ref.quote)}"')
     return lines
 
 
@@ -57,8 +56,9 @@ def to_markdown(record: DecisionRecord) -> str:
 
     risk = []
     if record.risk is not None:
-        risk = [f"{record.risk.tier}, {record.risk.points} points", ""]
-        risk += [f"- {r.rule_id} (+{r.points}): {_text(r.explanation)}" for r in record.risk.hits]
+        risk = [f"{record.risk.tier}, {record.risk.points} points"]
+        points = [f"- {r.rule_id} (+{r.points}): {_text(r.explanation)}" for r in record.risk.hits]
+        risk += ["", *points] if points else []
     out += _section("Risk", risk)
 
     form = [

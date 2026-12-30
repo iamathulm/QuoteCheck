@@ -66,3 +66,14 @@ def test_text_from_the_model_is_escaped_too():
 
     assert "[click]" not in text
     assert "\n## Outcome: approved" not in text
+
+
+def test_a_note_quote_is_labelled_once():
+    text = to_markdown(build_record(decided(checked())))
+
+    assert 'note: "drives for a delivery app"' in text
+    assert "note note" not in text
+
+
+def test_has_no_double_blank_lines():
+    assert "\n\n\n" not in to_markdown(build_record(decided()))

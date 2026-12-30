@@ -1,4 +1,5 @@
 import logfire
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from logfire.testing import TestExporter
@@ -29,3 +30,16 @@ def test_the_server_can_be_built_with_no_token(exporter: TestExporter):
     app = create_app(Settings(_env_file=None), model=scripted_agents())
 
     assert TestClient(app).get("/health").status_code == 200
+
+
+def test_a_blank_logfire_token_is_the_same_as_none(
+    exporter: TestExporter, monkeypatch: pytest.MonkeyPatch
+):
+    # What copying .env.example leaves behind.
+    monkeypatch.setenv("LOGFIRE_TOKEN", "")
+
+    record_to(exporter)
+    logfire.info("still works")
+
+    assert not logfire.DEFAULT_LOGFIRE_INSTANCE.config.token
+    assert [span.name for span in finished(exporter)] == ["still works"]
