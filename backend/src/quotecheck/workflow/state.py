@@ -75,6 +75,8 @@ class CaseState(BaseModel):
     # The fields the broker is being asked for.
     info_needed: list[FormField] = []
     trace_id: str | None = None
+    # Lets a resumed case carry on in the same trace.
+    trace_parent: str | None = None
     model: str
     prompt_version: str
 

@@ -2,10 +2,12 @@
 
 import asyncio
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
+from opentelemetry.sdk.trace import SpanProcessor
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models import Model
 from pydantic_ai.models.function import AgentInfo, FunctionModel
@@ -19,9 +21,10 @@ BROKER = {"Authorization": "Bearer broker-token-0123456789"}
 UNDERWRITER = {"Authorization": "Bearer underwriter-token-0123456789"}
 
 
-def settings_for(folder: Path) -> Settings:
+def settings_for(folder: Path, **changes: Any) -> Settings:
     return Settings(
         _env_file=None,
+        **changes,
         database_url=f"sqlite+aiosqlite:///{(folder / 'api.db').as_posix()}",
         tokens=[
             ApiToken(name="Asha", role="broker", token="broker-token-0123456789"),
@@ -57,8 +60,11 @@ def hanging_model() -> FunctionModel:
     return FunctionModel(hang)
 
 
-def client(folder: Path, model: Model) -> TestClient:
-    return TestClient(create_app(settings_for(folder), model=model))
+def client(
+    folder: Path, model: Model, span_processors: Sequence[SpanProcessor] = (), **changes: Any
+) -> TestClient:
+    settings = settings_for(folder, **changes)
+    return TestClient(create_app(settings, model=model, span_processors=span_processors))
 
 
 def quote(note: str = NOTE, **form: Any) -> dict[str, Any]:
