@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     )
 
     model: str = "groq:openai/gpt-oss-120b"
+    # Whether prompts, notes and replies are written into traces.
+    trace_content: bool = False
     database_url: str = "sqlite+aiosqlite:///quotecheck.db"
     tokens: list[ApiToken] = []
     # One stage can take over a minute on a free tier that limits tokens per minute.

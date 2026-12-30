@@ -1,5 +1,6 @@
 # secrets
 .env
+.logfire/
 .env.*
 !.env.example
 
