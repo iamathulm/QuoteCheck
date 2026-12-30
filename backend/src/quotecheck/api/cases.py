@@ -4,11 +4,14 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from quotecheck.agents.model import PROMPT_VERSION
 from quotecheck.api.auth import User, current_user, require_role
 from quotecheck.domain.models import FormField, Outcome, Submission
+from quotecheck.record import DecisionRecord, build_record
+from quotecheck.record_markdown import to_markdown
 from quotecheck.workflow.review import apply_review, supply_info
 from quotecheck.workflow.state import CaseState, CaseStatus, ReviewAction
 from quotecheck.workflow.store import StaleCase
@@ -35,6 +38,11 @@ class CaseSummary(BaseModel):
     created_at: datetime
     updated_at: datetime
     version: int
+
+
+class CaseDetail(CaseState):
+    # Empty until the case has been decided.
+    record: DecisionRecord | None
 
 
 class InfoRequest(BaseModel):
@@ -88,8 +96,16 @@ async def list_cases(
 
 
 @router.get("/{case_id}")
-async def get_case(case_id: str, request: Request, user: AnyUser) -> CaseState:
-    return await _load(request, case_id)
+async def get_case(case_id: str, request: Request, user: AnyUser) -> CaseDetail:
+    state = await _load(request, case_id)
+    decided = state.status != "RUNNING" and state.decision is not None
+    return CaseDetail(**dict(state), record=build_record(state) if decided else None)
+
+
+@router.get("/{case_id}/record.md", response_class=PlainTextResponse)
+async def record_markdown(case_id: str, request: Request, user: AnyUser) -> PlainTextResponse:
+    record = build_record(await _load(request, case_id))
+    return PlainTextResponse(to_markdown(record), media_type="text/markdown; charset=utf-8")
 
 
 @router.post("/{case_id}/info", status_code=202)
