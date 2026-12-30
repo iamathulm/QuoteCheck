@@ -1,9 +1,13 @@
 import json
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
-from quotecheck.evals.cases import EvalCase, load_cases
+from quotecheck.domain.evidence import Sources, is_quoted
+from quotecheck.domain.rules import RULES
+from quotecheck.evals.cases import Category, EvalCase, load_cases
+from quotecheck.guidelines.index import GuidelineIndex
 from tests.builders import CLEAN_FORM
 
 
@@ -32,3 +36,46 @@ def test_duplicate_ids_raise(tmp_path: Path):
 
     with pytest.raises(ValueError, match="a"):
         load_cases("dev", tmp_path)
+
+
+CATEGORIES = set(get_args(Category))
+
+
+def sources(case: EvalCase) -> Sources:
+    return Sources(
+        note=case.submission.broker_note,
+        form=case.submission.form,
+        guidelines=GuidelineIndex.load().texts,
+        prior_quotes=case.prior_quotes,
+    )
+
+
+def check_labels(cases: list[EvalCase]) -> None:
+    """Every expected quote is really in the source it names."""
+    for case in cases:
+        note = case.submission.broker_note
+        for fact in case.expected_facts:
+            assert is_quoted(fact.quote, note), (case.id, fact.quote)
+        for wanted in case.must_find:
+            if wanted.source == "note":
+                texts = [note]
+            else:
+                assert wanted.source == "prior_quote", case.id
+                texts = [
+                    f"{name}: {value}"
+                    for prior in sources(case).prior_quotes
+                    for name, value in prior.form.model_dump().items()
+                ]
+            assert any(is_quoted(wanted.contains, text) for text in texts), (case.id, wanted)
+        for prior in case.prior_quotes:
+            assert prior.form.applicant_ref == case.submission.form.applicant_ref, case.id
+        assert set(case.expected_rules) <= set(RULES), case.id
+        assert set(case.allowed_rules) <= set(RULES), case.id
+
+
+def test_there_are_ten_development_cases_covering_every_category():
+    cases = load_cases("dev")
+
+    assert len(cases) == 10
+    assert {case.category for case in cases} == CATEGORIES
+    check_labels(cases)
