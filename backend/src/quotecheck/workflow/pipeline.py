@@ -11,6 +11,7 @@ from collections.abc import Awaitable
 from dataclasses import dataclass
 
 from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from pydantic_ai.exceptions import (
     AgentRunError,
@@ -93,6 +94,7 @@ async def _run_stage[T](
                 result = await call
         except Exception as error:
             reason = _reason(error, timeout_s)
+            span.set_status(Status(StatusCode.ERROR, reason))
             # A traceback only for the unexpected: a provider error can echo what was sent.
             expected = isinstance(error, (AgentRunError, TimeoutError, UserError))
             logger.warning("Stage %s failed: %s", name, reason, exc_info=not expected)
@@ -226,5 +228,8 @@ async def _advance(state: CaseState, deps: PipelineDeps) -> CaseState:
             failure=str(failed),
             reopened=state.reopened,
         )
+        case_span = trace.get_current_span()
+        case_span.set_attribute("failure", True)
+        case_span.set_status(Status(StatusCode.ERROR, str(failed)))
         failed_state = state.model_copy(update={"failure": str(failed)})
         return await _finish(failed_state, decision, deps)

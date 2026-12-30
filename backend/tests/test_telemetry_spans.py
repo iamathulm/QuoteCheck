@@ -1,6 +1,9 @@
+import asyncio
 from typing import Any
 
 from logfire.testing import TestExporter
+from opentelemetry.trace import StatusCode
+from pydantic_ai.models.function import FunctionModel
 
 from quotecheck.workflow.pipeline import run_case
 from quotecheck.workflow.review import supply_info
@@ -66,3 +69,38 @@ async def test_a_resumed_case_stays_on_one_trace(store: CaseStore, exporter: Tes
     assert done.trace_id == paused.trace_id
     assert len(named(exporter, "case")) == 2
     assert {trace_id(span) for span in finished(exporter)} == {done.trace_id}
+
+
+async def test_a_failed_stage_is_marked_on_its_span_and_the_case(
+    store: CaseStore, exporter: TestExporter
+):
+    record_to(exporter)
+
+    async def hang(messages, info):
+        await asyncio.sleep(5)
+
+    state = new_state()
+    await store.create(state)
+    await run_case(state, pipeline_deps(store, FunctionModel(hang), timeout=0.05))
+
+    (stage,) = named(exporter, "stage.")
+    (case,) = named(exporter, "case")
+    assert stage.status.status_code == StatusCode.ERROR
+    assert stage.status.description == "timed out after 0.05 seconds"
+    assert case.status.status_code == StatusCode.ERROR
+    assert case.status.description == "intake: timed out after 0.05 seconds"
+    attributes: dict[str, Any] = dict(case.attributes or {})
+    assert attributes["failure"] is True
+    assert attributes["case.outcome"] == "REFER"
+
+
+async def test_a_case_that_succeeds_is_not_marked_as_failed(
+    store: CaseStore, exporter: TestExporter
+):
+    record_to(exporter)
+
+    await run(store, new_state(), extraction(), NOTHING, NO_VERDICTS)
+
+    (case,) = named(exporter, "case")
+    assert case.status.status_code != StatusCode.ERROR
+    assert "failure" not in (case.attributes or {})
