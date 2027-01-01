@@ -55,9 +55,51 @@ requests, with waiting for rate limits left out.
 No model judges another. Every score is plain code comparing the result with labels
 written beforehand.
 
-## Results so far
+## Results
 
-**Development cases** (prompt version 1, 2026-12-30), from
+Model `openai/gpt-oss-120b` on Groq, prompt version 1.
+
+### Held-out cases
+
+30 cases, each run once by each arm between 30 December 2026 and 1 January 2027, from
+[evals/results/heldout.md](../evals/results/heldout.md). Ranges are 95% intervals.
+
+| Measure | `workflow` | `single` |
+|---|---|---|
+| False approvals | 1 of 22 (1% to 22%) | 2 of 22 (3% to 28%) |
+| Correct decisions | 27 of 30 (74% to 97%) | 27 of 30 (74% to 97%) |
+| Correct rules | 23 of 30 (59% to 88%) | 25 of 30 (66% to 93%) |
+| Correct facts from the note | 27 of 30 | 27 of 30 |
+| Expected findings found | 6 of 8 | 5 of 8 |
+| Expected tools used | 6 of 8 | 5 of 8 |
+| Ended in a failure | 1 of 30 | 2 of 30 |
+| Model requests | 136 | 70 |
+| Tokens in and out | 160,959 | 99,938 |
+| Cost on the paid plan | $0.065 | $0.040 |
+
+**Splitting the work did not show a benefit on these cases.** Both arms reached the same
+number of correct decisions. The workflow approved one case it should not have, against
+two for the single agent, and a gap of one case says nothing. It cost about 1.9 times the
+requests and 1.6 times the tokens.
+
+- **All three false approvals had the same cause.** Each was a case where an answer had
+  changed since an earlier quote, and the agent never asked for the earlier quotes. With
+  nothing found, there was nothing for the critic to check and no rule to fire. This
+  happened once in the workflow and twice with the single agent.
+- **The workflow matched the expected rules less often.** Among its extra referral
+  reasons, REF-4 fired on three cases that did not call for it. One of them was a clean
+  quote, which was then referred for no reason.
+- **Three runs gave no usable answer**, one in the workflow and two in the single agent.
+  Each was referred to a person. For two of them the right outcome was to ask the broker
+  for a blank field, so they count as wrong.
+
+Nothing was changed after seeing these results. The clearest candidate is to fetch
+earlier quotes in code every time, not leave it to the agent. These 30 cases have now
+been looked at, so measuring that change fairly would need new held-out cases.
+
+### Development cases
+
+Run on 30 December 2026, from
 [evals/results/dev.md](../evals/results/dev.md):
 
 | Measure | `workflow` | `single` |
@@ -69,11 +111,7 @@ written beforehand.
 | Tokens in and out | 64,844 | 41,110 |
 
 Both arms got every development case right, so no prompt was changed. These cases are
-therefore too easy to separate the arms. What they do show is the price: for the same
-result the workflow used about 1.7 times the requests and 1.6 times the tokens.
-
-**Held-out cases:** not published yet. A full run takes about three days on Groq's free
-plan.
+too easy to separate the arms, and easier than the held-out ones.
 
 ## Running them
 
@@ -94,8 +132,10 @@ exits with code 3. Run it again later to carry on. A result the provider caused 
 saved, so it never counts against an arm.
 
 Groq's free plan allows `openai/gpt-oss-120b` 10 requests a minute, 100 requests a day,
-8,000 tokens a minute and 200,000 tokens a day. A full held-out comparison is roughly
-240 requests, so it takes about three days there.
+8,000 tokens a minute and 200,000 tokens a day. The held-out comparison took 206
+requests, plus those spent on runs a limit cut off, over three days. The daily request
+limit refills one request at a time, so leave a few hours between attempts: retrying
+often spends the refill on runs that cannot finish.
 
 A saved result is reused while the arm, model, prompt version and case are unchanged.
 It is not tied to the rules or the guidelines, so delete `evals/cache/` after changing
