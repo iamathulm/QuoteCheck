@@ -6,9 +6,10 @@ Run it from ``backend`` with
 
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
+from typing import Annotated
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from opentelemetry.sdk.trace import SpanProcessor
 from pydantic_ai.models import Model
@@ -16,6 +17,7 @@ from pydantic_ai.models import Model
 from quotecheck import __version__
 from quotecheck.agents.model import build_model
 from quotecheck.api import cases, evals
+from quotecheck.api.auth import User, current_user
 from quotecheck.config import Settings
 from quotecheck.guidelines.index import GuidelineIndex
 from quotecheck.telemetry import setup_telemetry
@@ -68,5 +70,10 @@ def create_app(
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/me")
+    async def me(user: Annotated[User, Depends(current_user)]) -> User:
+        """Who the token belongs to, so a client can show what that role may do."""
+        return user
 
     return app
