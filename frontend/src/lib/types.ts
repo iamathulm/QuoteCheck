@@ -178,6 +178,7 @@ export type ArmReport = {
   input_tokens: number;
   output_tokens: number;
   cost_usd: number | null;
+  seconds_median: number | null;
 };
 
 export type EvalReport = {
