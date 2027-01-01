@@ -43,6 +43,16 @@ class RecoveringModel(WrapperModel):
     makes the agent ask again, and that request still counts towards its limit.
     """
 
+    def __init__(
+        self,
+        wrapped: Model,
+        max_wait_s: float = MAX_RATE_LIMIT_WAIT_S,
+        max_retries: int = MAX_RATE_LIMIT_RETRIES,
+    ) -> None:
+        super().__init__(wrapped)
+        self.max_wait_s = max_wait_s
+        self.max_retries = max_retries
+
     async def request(
         self,
         messages: list[ModelMessage],
@@ -57,9 +67,9 @@ class RecoveringModel(WrapperModel):
                 wait = error.retry_after
                 if (
                     error.status_code == 429
-                    and retries < MAX_RATE_LIMIT_RETRIES
+                    and retries < self.max_retries
                     and wait is not None
-                    and wait <= MAX_RATE_LIMIT_WAIT_S
+                    and wait <= self.max_wait_s
                 ):
                     retries += 1
                     await asyncio.sleep(wait)
