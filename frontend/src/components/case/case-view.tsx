@@ -2,6 +2,7 @@
 
 import { OutcomeBadge, StatusBadge } from "@/components/badges/badges";
 
+import { RecordView } from "./record-view";
 import { StageTimeline } from "./stage-timeline";
 import { useCase } from "./use-case";
 
@@ -36,6 +37,7 @@ export function CaseView({ id, pollMs }: { id: string; pollMs?: number }) {
         </p>
       )}
       <StageTimeline detail={detail} />
+      {detail.record && <RecordView record={detail.record} />}
     </div>
   );
 }
